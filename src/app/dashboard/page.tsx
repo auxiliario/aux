@@ -47,6 +47,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -55,6 +56,8 @@ import PropertySelector from "@/components/property-selector";
 import PropertyFormDialog from "@/components/property-form-dialog";
 import PropertyImageUploader from "@/components/property-image-uploader";
 import PropertyImageEditor from "@/components/property-image-editor";
+import AddContactForm from "@/components/add-contact-form";
+import ContactsTable from "@/components/contacts-table";
 import { cn } from "@/lib/utils";
 import React from "react";
 import { createClient as createBrowserClient } from "../../../supabase/client";
@@ -324,11 +327,11 @@ function PropertyCardWithImages({ property }: { property: any }) {
 
         <CardContent className="pt-0">
           <div className="space-y-3">
-            {/* Plot Number */}
+            {/* Deslinde Number */}
             {property.plot_number && (
               <div className="flex items-center gap-2 text-sm text-gray-600">
                 <MapPin className="h-4 w-4" />
-                <span>Plot: {property.plot_number}</span>
+                <span>Deslinde #: {property.plot_number}</span>
               </div>
             )}
 
@@ -401,6 +404,9 @@ function PropertyCardWithImages({ property }: { property: any }) {
         <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Upload Images for {property.title}</DialogTitle>
+            <DialogDescription>
+              Upload and manage property images for better visualization.
+            </DialogDescription>
           </DialogHeader>
           <PropertyImageUploader
             propertyId={property.id}
@@ -414,6 +420,9 @@ function PropertyCardWithImages({ property }: { property: any }) {
         <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Images for {property.title}</DialogTitle>
+            <DialogDescription>
+              Edit and enhance your property images with built-in tools.
+            </DialogDescription>
           </DialogHeader>
           <PropertyImageEditor
             propertyId={property.id}
@@ -423,23 +432,31 @@ function PropertyCardWithImages({ property }: { property: any }) {
       </Dialog>
 
       {/* Property Edit Dialog */}
-      {showEditDialog && (
-        <PropertyFormDialog
-          isEditing={true}
-          initialData={{
-            id: property.id,
-            title: property.title,
-            currency_type: property.currency_type,
-            listing_price: property.listing_price,
-            acquisition_price: property.acquisition_price,
-            plot_number: property.plot_number,
-            property_type: property.property_type,
-            property_status: property.property_status,
-          }}
-          triggerText=""
-          triggerClassName="hidden"
-        />
-      )}
+      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Property</DialogTitle>
+            <DialogDescription>
+              Update property information and settings.
+            </DialogDescription>
+          </DialogHeader>
+          <PropertyFormDialog
+            isEditing={true}
+            initialData={{
+              id: property.id,
+              title: property.title,
+              currency_type: property.currency_type,
+              listing_price: property.listing_price,
+              acquisition_price: property.acquisition_price,
+              plot_number: property.plot_number,
+              property_type: property.property_type,
+              property_status: property.property_status,
+            }}
+            triggerText=""
+            triggerClassName="hidden"
+          />
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -447,8 +464,43 @@ function PropertyCardWithImages({ property }: { property: any }) {
 export default function Dashboard() {
   const [user, setUser] = React.useState<any>(null);
   const [properties, setProperties] = React.useState<any[]>([]);
+  const [contacts, setContacts] = React.useState<any[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [selectedStatusFilter, setSelectedStatusFilter] =
+    React.useState<string>("in_progress");
   const supabase = createBrowserClient();
+
+  const fetchData = async (userId: string) => {
+    try {
+      // Fetch user's properties
+      const { data: properties = [], error: propertiesError } = await supabase
+        .from("properties")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false });
+
+      if (propertiesError) {
+        console.error("Error fetching properties:", propertiesError);
+      } else {
+        setProperties(properties);
+      }
+
+      // Fetch user's contacts
+      const { data: contacts = [], error: contactsError } = await supabase
+        .from("contacts")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false });
+
+      if (contactsError) {
+        console.error("Error fetching contacts:", contactsError);
+      } else {
+        setContacts(contacts);
+      }
+    } catch (error) {
+      console.error("Error fetching data:", error);
+    }
+  };
 
   React.useEffect(() => {
     const getUser = async () => {
@@ -463,19 +515,7 @@ export default function Dashboard() {
         }
 
         setUser(user);
-
-        // Fetch user's properties
-        const { data: properties = [], error: propertiesError } = await supabase
-          .from("properties")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false });
-
-        if (propertiesError) {
-          console.error("Error fetching properties:", propertiesError);
-        } else {
-          setProperties(properties);
-        }
+        await fetchData(user.id);
       } catch (error) {
         console.error("Error getting user:", error);
       } finally {
@@ -485,6 +525,12 @@ export default function Dashboard() {
 
     getUser();
   }, []);
+
+  const handleDataRefresh = () => {
+    if (user) {
+      fetchData(user.id);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -501,8 +547,14 @@ export default function Dashboard() {
     return null;
   }
 
+  // Filter properties based on selected status
+  const filteredProperties = properties.filter((property) => {
+    if (selectedStatusFilter === "all") return true;
+    return property.property_status === selectedStatusFilter;
+  });
+
   // Transform properties data to match component interface
-  const transformedProperties = properties.map((property) => ({
+  const transformedProperties = filteredProperties.map((property) => ({
     id: property.id,
     title: property.title,
     currency_type: property.currency_type,
@@ -700,34 +752,61 @@ export default function Dashboard() {
                   <CardHeader>
                     <CardTitle>Recent Activity</CardTitle>
                     <CardDescription>
-                      Latest updates on your properties
+                      Latest updates on your properties and contacts
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-4">
-                      {properties.slice(0, 3).map((property, index) => (
-                        <div
-                          key={property.id}
-                          className="flex items-center space-x-4"
-                        >
-                          <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                          <div className="flex-1">
-                            <p className="text-sm font-medium">
-                              Property added: {property.title}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {new Date(
-                                property.created_at,
-                              ).toLocaleDateString()}
-                            </p>
+                      {/* Combine properties and contacts, sort by date, take first 5 */}
+                      {[
+                        ...properties.slice(0, 3).map((property) => ({
+                          id: property.id,
+                          type: "property",
+                          title: property.title,
+                          created_at: property.created_at,
+                          description: `Property added: ${property.title}`,
+                        })),
+                        ...contacts.slice(0, 3).map((contact) => ({
+                          id: contact.id,
+                          type: "contact",
+                          title: contact.name,
+                          created_at: contact.created_at,
+                          description: `Contact added: ${contact.name} (${contact.profession})`,
+                        })),
+                      ]
+                        .sort(
+                          (a, b) =>
+                            new Date(b.created_at).getTime() -
+                            new Date(a.created_at).getTime(),
+                        )
+                        .slice(0, 5)
+                        .map((item, index) => (
+                          <div
+                            key={`${item.type}-${item.id}`}
+                            className="flex items-center space-x-4"
+                          >
+                            <div
+                              className={`w-2 h-2 rounded-full ${
+                                item.type === "property"
+                                  ? "bg-green-500"
+                                  : "bg-blue-500"
+                              }`}
+                            ></div>
+                            <div className="flex-1">
+                              <p className="text-sm font-medium">
+                                {item.description}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {new Date(item.created_at).toLocaleDateString()}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                      {properties.length === 0 && (
+                        ))}
+                      {properties.length === 0 && contacts.length === 0 && (
                         <div className="text-center py-4">
                           <p className="text-sm text-muted-foreground">
-                            No recent activity. Add your first property to get
-                            started.
+                            No recent activity. Add your first property or
+                            contact to get started.
                           </p>
                         </div>
                       )}
@@ -747,9 +826,17 @@ export default function Dashboard() {
                 />
               </div>
 
-              {/* Property Status Cards */}
+              {/* Property Status Filter Cards */}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-                <Card className="cursor-pointer hover:shadow-md transition-shadow">
+                <Card
+                  className={cn(
+                    "cursor-pointer hover:shadow-md transition-all",
+                    selectedStatusFilter === "interested"
+                      ? "ring-2 ring-blue-500 bg-blue-50"
+                      : "hover:bg-blue-50",
+                  )}
+                  onClick={() => setSelectedStatusFilter("interested")}
+                >
                   <CardContent className="p-4 text-center">
                     <div className="text-2xl font-bold text-blue-600">
                       {interestedCount}
@@ -757,7 +844,15 @@ export default function Dashboard() {
                     <div className="text-sm text-gray-600">Interested</div>
                   </CardContent>
                 </Card>
-                <Card className="cursor-pointer hover:shadow-md transition-shadow bg-yellow-50">
+                <Card
+                  className={cn(
+                    "cursor-pointer hover:shadow-md transition-all",
+                    selectedStatusFilter === "in_progress"
+                      ? "ring-2 ring-yellow-500 bg-yellow-50"
+                      : "hover:bg-yellow-50",
+                  )}
+                  onClick={() => setSelectedStatusFilter("in_progress")}
+                >
                   <CardContent className="p-4 text-center">
                     <div className="text-2xl font-bold text-yellow-600">
                       {inProgressCount}
@@ -765,7 +860,15 @@ export default function Dashboard() {
                     <div className="text-sm text-gray-600">In Progress</div>
                   </CardContent>
                 </Card>
-                <Card className="cursor-pointer hover:shadow-md transition-shadow">
+                <Card
+                  className={cn(
+                    "cursor-pointer hover:shadow-md transition-all",
+                    selectedStatusFilter === "owned"
+                      ? "ring-2 ring-green-500 bg-green-50"
+                      : "hover:bg-green-50",
+                  )}
+                  onClick={() => setSelectedStatusFilter("owned")}
+                >
                   <CardContent className="p-4 text-center">
                     <div className="text-2xl font-bold text-green-600">
                       {ownedCount}
@@ -773,7 +876,15 @@ export default function Dashboard() {
                     <div className="text-sm text-gray-600">Owned</div>
                   </CardContent>
                 </Card>
-                <Card className="cursor-pointer hover:shadow-md transition-shadow">
+                <Card
+                  className={cn(
+                    "cursor-pointer hover:shadow-md transition-all",
+                    selectedStatusFilter === "Stored"
+                      ? "ring-2 ring-gray-500 bg-gray-50"
+                      : "hover:bg-gray-50",
+                  )}
+                  onClick={() => setSelectedStatusFilter("Stored")}
+                >
                   <CardContent className="p-4 text-center">
                     <div className="text-2xl font-bold text-gray-600">
                       {storedCount}
@@ -784,8 +895,33 @@ export default function Dashboard() {
               </div>
 
               {/* Properties Grid */}
-              {properties.length > 0 ? (
+              {filteredProperties.length > 0 ? (
                 <PropertyGrid properties={transformedProperties} />
+              ) : properties.length > 0 ? (
+                <div className="text-center py-12">
+                  <div className="mx-auto h-24 w-24 rounded-full bg-gray-100 flex items-center justify-center mb-6">
+                    <Filter className="h-12 w-12 text-gray-400" />
+                  </div>
+                  <h3 className="text-xl font-semibold text-gray-900 mb-2">
+                    No Properties Found
+                  </h3>
+                  <p className="text-gray-600 mb-6 max-w-md mx-auto">
+                    No properties match the selected filter. Try selecting a
+                    different status or add new properties.
+                  </p>
+                  <Button
+                    variant="outline"
+                    onClick={() => setSelectedStatusFilter("in_progress")}
+                    className="mr-4"
+                  >
+                    Reset Filter
+                  </Button>
+                  <PropertyFormDialog
+                    triggerText="Add Property"
+                    triggerIcon={<Plus className="h-5 w-5 mr-2" />}
+                    triggerClassName="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  />
+                </div>
               ) : (
                 <div className="text-center py-12">
                   <div className="mx-auto h-24 w-24 rounded-full bg-emerald-100 flex items-center justify-center mb-6">
@@ -810,108 +946,186 @@ export default function Dashboard() {
 
             {/* Contacts Tab */}
             <TabsContent value="contacts" className="space-y-6">
-              <div className="flex justify-between items-center">
-                <h2 className="text-2xl font-bold">Professional Network</h2>
-                <Button>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Contact
-                </Button>
-              </div>
+              <ContactsTable onContactUpdated={handleDataRefresh} />
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Legal Professionals</CardTitle>
-                    <CardDescription>
-                      Lawyers and legal advisors
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium">Maria Rodriguez</p>
-                          <p className="text-sm text-muted-foreground">
-                            Real Estate Attorney
-                          </p>
+              {/* Recommended Professionals Section */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Users className="h-5 w-5" />
+                    Recommended Professionals
+                  </CardTitle>
+                  <CardDescription>
+                    Trusted service providers for Dominican Republic real estate
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {/* Legal Professionals */}
+                    <div className="p-4 border rounded-lg hover:shadow-md transition-shadow">
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                          <Users className="h-4 w-4 text-blue-600" />
                         </div>
-                        <Badge>★ 4.9</Badge>
+                        <h3 className="font-semibold">Legal Professionals</h3>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium">Carlos Mendez</p>
-                          <p className="text-sm text-muted-foreground">
-                            Property Law Specialist
-                          </p>
+                      <p className="text-sm text-gray-600 mb-3">
+                        Specialized attorneys for property law, contracts, and
+                        title verification
+                      </p>
+                      <div className="space-y-2">
+                        <div className="text-xs">
+                          <span className="font-medium">Services:</span> Title
+                          search, contract review, legal documentation
                         </div>
-                        <Badge>★ 4.8</Badge>
+                        <div className="text-xs">
+                          <span className="font-medium">Avg. Cost:</span> $2,000
+                          - $5,000
+                        </div>
                       </div>
                     </div>
-                  </CardContent>
-                </Card>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Financial Advisors</CardTitle>
-                    <CardDescription>
-                      Banking and finance experts
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium">Ana Gutierrez</p>
-                          <p className="text-sm text-muted-foreground">
-                            Mortgage Specialist
-                          </p>
+                    {/* Financial Advisors */}
+                    <div className="p-4 border rounded-lg hover:shadow-md transition-shadow">
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
+                          <DollarSign className="h-4 w-4 text-green-600" />
                         </div>
-                        <Badge>★ 4.7</Badge>
+                        <h3 className="font-semibold">Financial Advisors</h3>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium">Roberto Silva</p>
-                          <p className="text-sm text-muted-foreground">
-                            Investment Advisor
-                          </p>
+                      <p className="text-sm text-gray-600 mb-3">
+                        Mortgage specialists and investment advisors familiar
+                        with DR market
+                      </p>
+                      <div className="space-y-2">
+                        <div className="text-xs">
+                          <span className="font-medium">Services:</span>{" "}
+                          Financing options, investment analysis, tax planning
                         </div>
-                        <Badge>★ 4.9</Badge>
+                        <div className="text-xs">
+                          <span className="font-medium">Avg. Cost:</span> $500 -
+                          $2,000
+                        </div>
                       </div>
                     </div>
-                  </CardContent>
-                </Card>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Property Inspectors</CardTitle>
-                    <CardDescription>
-                      Certified inspection services
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium">Luis Fernandez</p>
-                          <p className="text-sm text-muted-foreground">
-                            Structural Inspector
-                          </p>
+                    {/* Property Inspectors */}
+                    <div className="p-4 border rounded-lg hover:shadow-md transition-shadow">
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center">
+                          <Home className="h-4 w-4 text-orange-600" />
                         </div>
-                        <Badge>★ 4.8</Badge>
+                        <h3 className="font-semibold">Property Inspectors</h3>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium">Carmen Diaz</p>
-                          <p className="text-sm text-muted-foreground">
-                            Environmental Inspector
-                          </p>
+                      <p className="text-sm text-gray-600 mb-3">
+                        Certified inspectors for structural, environmental, and
+                        safety assessments
+                      </p>
+                      <div className="space-y-2">
+                        <div className="text-xs">
+                          <span className="font-medium">Services:</span>{" "}
+                          Structural inspection, environmental assessment,
+                          surveys
                         </div>
-                        <Badge>★ 4.6</Badge>
+                        <div className="text-xs">
+                          <span className="font-medium">Avg. Cost:</span> $800 -
+                          $2,500
+                        </div>
                       </div>
                     </div>
-                  </CardContent>
-                </Card>
-              </div>
+
+                    {/* Real Estate Agents */}
+                    <div className="p-4 border rounded-lg hover:shadow-md transition-shadow">
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
+                          <Building className="h-4 w-4 text-purple-600" />
+                        </div>
+                        <h3 className="font-semibold">Real Estate Agents</h3>
+                      </div>
+                      <p className="text-sm text-gray-600 mb-3">
+                        Local agents with expertise in Dominican Republic
+                        property market
+                      </p>
+                      <div className="space-y-2">
+                        <div className="text-xs">
+                          <span className="font-medium">Services:</span>{" "}
+                          Property search, market analysis, negotiation
+                        </div>
+                        <div className="text-xs">
+                          <span className="font-medium">Avg. Cost:</span> 3-6%
+                          commission
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Insurance Specialists */}
+                    <div className="p-4 border rounded-lg hover:shadow-md transition-shadow">
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="w-8 h-8 bg-red-100 rounded-full flex items-center justify-center">
+                          <AlertCircle className="h-4 w-4 text-red-600" />
+                        </div>
+                        <h3 className="font-semibold">Insurance Specialists</h3>
+                      </div>
+                      <p className="text-sm text-gray-600 mb-3">
+                        Property insurance experts for comprehensive coverage
+                        options
+                      </p>
+                      <div className="space-y-2">
+                        <div className="text-xs">
+                          <span className="font-medium">Services:</span>{" "}
+                          Property insurance, liability coverage, risk
+                          assessment
+                        </div>
+                        <div className="text-xs">
+                          <span className="font-medium">Avg. Cost:</span> $300 -
+                          $1,200/year
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Property Managers */}
+                    <div className="p-4 border rounded-lg hover:shadow-md transition-shadow">
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="w-8 h-8 bg-teal-100 rounded-full flex items-center justify-center">
+                          <Settings className="h-4 w-4 text-teal-600" />
+                        </div>
+                        <h3 className="font-semibold">Property Managers</h3>
+                      </div>
+                      <p className="text-sm text-gray-600 mb-3">
+                        Professional management services for rental and
+                        maintenance
+                      </p>
+                      <div className="space-y-2">
+                        <div className="text-xs">
+                          <span className="font-medium">Services:</span> Tenant
+                          management, maintenance, rent collection
+                        </div>
+                        <div className="text-xs">
+                          <span className="font-medium">Avg. Cost:</span> 8-12%
+                          of rental income
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-6 p-4 bg-blue-50 rounded-lg">
+                    <div className="flex items-start gap-3">
+                      <InfoIcon className="h-5 w-5 text-blue-600 mt-0.5" />
+                      <div>
+                        <h4 className="font-medium text-blue-900 mb-1">
+                          Need Help Finding Professionals?
+                        </h4>
+                        <p className="text-sm text-blue-700">
+                          Add contacts from your network or reach out to our
+                          recommended partners. All professionals listed have
+                          experience with Dominican Republic real estate
+                          transactions.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
             </TabsContent>
 
             {/* Due Diligence Tab */}

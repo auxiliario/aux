@@ -293,14 +293,8 @@ export default function PropertyCard({
           )}
         </div>
 
-        {/* Property Type and Status - Same row, centered under image */}
+        {/* Status - Centered under image */}
         <div className="flex items-center justify-center gap-3 mt-3">
-          <Badge
-            variant="secondary"
-            className="text-xs bg-gray-100 text-gray-700"
-          >
-            Type: {property.property_type}
-          </Badge>
           <Badge
             variant="outline"
             className={cn("text-xs", getStatusColor(property.property_status))}
@@ -312,11 +306,21 @@ export default function PropertyCard({
 
       <CardContent className="pt-0">
         <div className="space-y-3">
-          {/* Plot Number */}
+          {/* Property Type */}
+          <div className="flex items-center gap-2 text-sm text-gray-600">
+            <Badge
+              variant="secondary"
+              className="text-xs bg-gray-100 text-gray-700"
+            >
+              Type: {property.property_type}
+            </Badge>
+          </div>
+
+          {/* Deslinde Number */}
           {property.plot_number && (
             <div className="flex items-center gap-2 text-sm text-gray-600">
               <MapPin className="h-4 w-4" />
-              <span>Plot: {property.plot_number}</span>
+              <span>Deslinde #: {property.plot_number}</span>
             </div>
           )}
 
